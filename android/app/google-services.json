@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "937116192096",
+    "project_id": "sakuku-e4953",
+    "storage_bucket": "sakuku-e4953.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:937116192096:android:5b1f2c8118613ada832205",
+        "android_client_info": {
+          "package_name": "com.sakuku.sakuku"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBu3RA2CLENGtSyYWxHdVGSn16tS6IKqLI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

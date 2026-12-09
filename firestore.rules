@@ -1,0 +1,77 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null
+        && request.auth.uid == uid
+        && request.auth.token.email_verified == true;
+    }
+
+    function validRecord(data, kinds) {
+      return data.keys().hasOnly(['kind', 'amount', 'description', 'createdAt'])
+        && data.kind in kinds
+        && data.amount is int
+        && data.amount > 0
+        && data.amount <= 999999999999
+        && data.description is string
+        && data.description.size() > 0
+        && data.description.size() <= 160
+        && data.createdAt == request.time;
+    }
+
+    function matchesSettlement(transaction, obligation, obligationId) {
+      return transaction.keys().hasOnly(
+          ['kind', 'amount', 'description', 'createdAt', 'obligationId'])
+        && transaction.obligationId == obligationId
+        && transaction.amount == obligation.amount
+        && transaction.createdAt == request.time
+        && (
+          (obligation.kind == 'debt'
+            && transaction.kind == 'expense'
+            && transaction.description == 'Bayar utang (' + obligation.description + ')')
+          || (obligation.kind == 'receivable'
+            && transaction.kind == 'income'
+            && transaction.description == 'Dibayar piutang (' + obligation.description + ')')
+        );
+    }
+
+    function validSettlementTransaction(uid, transactionId, transaction) {
+      let obligationId = transaction.obligationId;
+      let obligation = getAfter(
+        /databases/$(database)/documents/users/$(uid)/obligations/$(obligationId)
+      ).data;
+      return transactionId == 'settlement_' + obligationId
+        && obligation.settledAt == request.time
+        && matchesSettlement(transaction, obligation, obligationId);
+    }
+
+    function hasMatchingTransaction(uid, obligationId, obligation) {
+      let transactionId = 'settlement_' + obligationId;
+      let transaction = getAfter(
+        /databases/$(database)/documents/users/$(uid)/transactions/$(transactionId)
+      ).data;
+      return matchesSettlement(transaction, obligation, obligationId);
+    }
+
+    match /users/{uid}/transactions/{transactionId} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) && (
+        (!transactionId.matches('settlement_.*')
+          && validRecord(request.resource.data, ['income', 'expense']))
+        || (request.resource.data.get('obligationId', null) is string
+          && validSettlementTransaction(uid, transactionId, request.resource.data))
+      );
+    }
+
+    match /users/{uid}/obligations/{recordId} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && validRecord(request.resource.data, ['debt', 'receivable']);
+      allow update: if isOwner(uid)
+        && !('settledAt' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['settledAt'])
+        && request.resource.data.settledAt == request.time
+        && hasMatchingTransaction(uid, recordId, request.resource.data);
+    }
+  }
+}
